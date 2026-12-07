@@ -1,0 +1,311 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "User Profile",
+      "description": "Personal account metadata for the authenticated user",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "displayName": { "type": "string", "maxLength": 100 },
+        "email": { "type": "string", "format": "email", "maxLength": 256 },
+        "bio": { "type": "string", "maxLength": 500 },
+        "timezone": { "type": "string", "maxLength": 64 },
+        "createdAt": { "type": "string", "maxLength": 40 },
+        "updatedAt": { "type": "string", "maxLength": 40 }
+      },
+      "required": ["uid", "displayName", "email", "timezone", "createdAt", "updatedAt"]
+    },
+    "Habit": {
+      "title": "Habit",
+      "description": "A personal recurring habit supporting boolean, quantity, duration, or weekly frequency tracking",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "maxLength": 120 },
+        "description": { "type": "string", "maxLength": 500 },
+        "category": { "type": "string", "maxLength": 60 },
+        "trackingType": { "type": "string", "enum": ["boolean", "quantity", "duration", "weekly_frequency"] },
+        "targetValue": { "type": "number" },
+        "unit": { "type": "string", "maxLength": 32 },
+        "scheduleType": { "type": "string", "enum": ["daily", "weekdays", "weekly_frequency", "custom"] },
+        "scheduledDays": { "type": "array" },
+        "customIntervalDays": { "type": "number" },
+        "startDate": { "type": "string", "maxLength": 10, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "status": { "type": "string", "enum": ["active", "paused", "archived"] },
+        "goalId": { "type": "string", "maxLength": 128 },
+        "reminderTime": { "type": "string", "maxLength": 10 },
+        "color": { "type": "string", "maxLength": 20 },
+        "createdAt": { "type": "string", "maxLength": 40 },
+        "updatedAt": { "type": "string", "maxLength": 40 }
+      },
+      "required": ["id", "userId", "name", "category", "trackingType", "targetValue", "unit", "scheduleType", "scheduledDays", "startDate", "status", "createdAt", "updatedAt"]
+    },
+    "HabitRecord": {
+      "title": "Habit Record",
+      "description": "Historical completion log for a habit on a specific date",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "maxLength": 128 },
+        "habitId": { "type": "string", "maxLength": 128 },
+        "date": { "type": "string", "maxLength": 10, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "completed": { "type": "boolean" },
+        "value": { "type": "number" },
+        "note": { "type": "string", "maxLength": 500 },
+        "updatedAt": { "type": "string", "maxLength": 40 }
+      },
+      "required": ["id", "userId", "habitId", "date", "completed", "value", "updatedAt"]
+    },
+    "Task": {
+      "title": "Weekly Task",
+      "description": "One-time or recurring weekly task with subtasks and priority",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "maxLength": 128 },
+        "title": { "type": "string", "maxLength": 160 },
+        "description": { "type": "string", "maxLength": 800 },
+        "category": { "type": "string", "maxLength": 60 },
+        "priority": { "type": "string", "enum": ["low", "medium", "high"] },
+        "recurrenceType": { "type": "string", "enum": ["none", "daily", "weekdays", "weekly"] },
+        "recurrenceDays": { "type": "array" },
+        "dueDate": { "type": "string", "maxLength": 10, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "endDate": { "type": "string", "maxLength": 10 },
+        "goalId": { "type": "string", "maxLength": 128 },
+        "reminderTime": { "type": "string", "maxLength": 10 },
+        "subtasks": { "type": "array" },
+        "archived": { "type": "boolean" },
+        "createdAt": { "type": "string", "maxLength": 40 },
+        "updatedAt": { "type": "string", "maxLength": 40 }
+      },
+      "required": ["id", "userId", "title", "category", "priority", "recurrenceType", "recurrenceDays", "dueDate", "subtasks", "archived", "createdAt", "updatedAt"]
+    },
+    "TaskRecord": {
+      "title": "Task Record",
+      "description": "Historical completion log for a task on a specific date",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "maxLength": 128 },
+        "taskId": { "type": "string", "maxLength": 128 },
+        "date": { "type": "string", "maxLength": 10, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "completed": { "type": "boolean" },
+        "note": { "type": "string", "maxLength": 500 },
+        "updatedAt": { "type": "string", "maxLength": 40 }
+      },
+      "required": ["id", "userId", "taskId", "date", "completed", "updatedAt"]
+    },
+    "Goal": {
+      "title": "Long-Term Goal",
+      "description": "Long-term personal goal linked to habits, tasks, and milestones",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "maxLength": 128 },
+        "title": { "type": "string", "maxLength": 160 },
+        "description": { "type": "string", "maxLength": 1000 },
+        "category": { "type": "string", "maxLength": 60 },
+        "targetDate": { "type": "string", "maxLength": 10, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "status": { "type": "string", "enum": ["active", "completed", "paused"] },
+        "progressOverride": { "type": "number" },
+        "createdAt": { "type": "string", "maxLength": 40 },
+        "updatedAt": { "type": "string", "maxLength": 40 }
+      },
+      "required": ["id", "userId", "title", "category", "targetDate", "status", "createdAt", "updatedAt"]
+    },
+    "Milestone": {
+      "title": "Goal Milestone",
+      "description": "Discrete milestone belonging to a long-term goal",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "maxLength": 128 },
+        "goalId": { "type": "string", "maxLength": 128 },
+        "title": { "type": "string", "maxLength": 160 },
+        "targetDate": { "type": "string", "maxLength": 10 },
+        "completed": { "type": "boolean" },
+        "completedAt": { "type": "string", "maxLength": 40 },
+        "order": { "type": "number" },
+        "createdAt": { "type": "string", "maxLength": 40 },
+        "updatedAt": { "type": "string", "maxLength": 40 }
+      },
+      "required": ["id", "userId", "goalId", "title", "completed", "order", "createdAt", "updatedAt"]
+    },
+    "Resource": {
+      "title": "Resource Reference",
+      "description": "Curated bookmark, YouTube link, article, course, or PDF URL reference",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "maxLength": 128 },
+        "title": { "type": "string", "maxLength": 180 },
+        "url": { "type": "string", "maxLength": 2048 },
+        "type": { "type": "string", "enum": ["website", "youtube", "article", "course", "pdf_reference"] },
+        "description": { "type": "string", "maxLength": 800 },
+        "category": { "type": "string", "maxLength": 60 },
+        "collection": { "type": "string", "maxLength": 80 },
+        "tags": { "type": "array" },
+        "isFavorite": { "type": "boolean" },
+        "linkedGoalId": { "type": "string", "maxLength": 128 },
+        "linkedHabitId": { "type": "string", "maxLength": 128 },
+        "linkedTaskId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "maxLength": 40 },
+        "updatedAt": { "type": "string", "maxLength": 40 }
+      },
+      "required": ["id", "userId", "title", "url", "type", "category", "collection", "tags", "isFavorite", "createdAt", "updatedAt"]
+    },
+    "JournalEntry": {
+      "title": "Private Journal Entry",
+      "description": "Private personal reflection strictly isolated to the owner UID",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "maxLength": 128 },
+        "date": { "type": "string", "maxLength": 10, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "title": { "type": "string", "maxLength": 160 },
+        "content": { "type": "string", "maxLength": 12000 },
+        "reflectionPrompt": { "type": "string", "maxLength": 240 },
+        "mood": { "type": "string", "enum": ["calm", "focused", "energized", "reflective", "tired"] },
+        "linkedGoalId": { "type": "string", "maxLength": 128 },
+        "linkedHabitId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "maxLength": 40 },
+        "updatedAt": { "type": "string", "maxLength": 40 }
+      },
+      "required": ["id", "userId", "date", "title", "content", "createdAt", "updatedAt"]
+    },
+    "Reminder": {
+      "title": "Reminder",
+      "description": "Scheduled notification reminder for web and Android Capacitor Local Notifications",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "maxLength": 128 },
+        "title": { "type": "string", "maxLength": 120 },
+        "message": { "type": "string", "maxLength": 300 },
+        "time": { "type": "string", "maxLength": 10 },
+        "date": { "type": "string", "maxLength": 10 },
+        "recurrence": { "type": "string", "enum": ["once", "daily", "weekdays"] },
+        "weekdays": { "type": "array" },
+        "enabled": { "type": "boolean" },
+        "snoozedUntil": { "type": "string", "maxLength": 40 },
+        "linkedHabitId": { "type": "string", "maxLength": 128 },
+        "linkedTaskId": { "type": "string", "maxLength": 128 },
+        "notificationId": { "type": "number" },
+        "createdAt": { "type": "string", "maxLength": 40 },
+        "updatedAt": { "type": "string", "maxLength": 40 }
+      },
+      "required": ["id", "userId", "title", "time", "recurrence", "weekdays", "enabled", "notificationId", "createdAt", "updatedAt"]
+    },
+    "FocusSession": {
+      "title": "Focus Session",
+      "description": "Recorded Pomodoro or custom focus session",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "maxLength": 128 },
+        "date": { "type": "string", "maxLength": 10, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "mode": { "type": "string", "enum": ["pomodoro", "custom", "short_break", "long_break"] },
+        "plannedMinutes": { "type": "number" },
+        "actualMinutes": { "type": "number" },
+        "completed": { "type": "boolean" },
+        "startedAt": { "type": "string", "maxLength": 40 },
+        "endedAt": { "type": "string", "maxLength": 40 },
+        "linkedHabitId": { "type": "string", "maxLength": 128 },
+        "linkedGoalId": { "type": "string", "maxLength": 128 },
+        "note": { "type": "string", "maxLength": 500 }
+      },
+      "required": ["id", "userId", "date", "mode", "plannedMinutes", "actualMinutes", "completed", "startedAt", "endedAt"]
+    },
+    "GardenProgress": {
+      "title": "Virtual Garden Progress",
+      "description": "Cumulative non-punitive botanical rewards and unlocks",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 64 },
+        "userId": { "type": "string", "maxLength": 128 },
+        "totalPoints": { "type": "number" },
+        "unlockedPlantIds": { "type": "array" },
+        "unlockedDecorationIds": { "type": "array" },
+        "unlockedAreaIds": { "type": "array" },
+        "unlockedAchievementIds": { "type": "array" },
+        "placedDecorations": { "type": "array" },
+        "activeAreaId": { "type": "string", "maxLength": 64 },
+        "awardedKeys": { "type": "array" },
+        "dailyPointsMap": { "type": "object" },
+        "updatedAt": { "type": "string", "maxLength": 40 }
+      },
+      "required": ["id", "userId", "totalPoints", "unlockedPlantIds", "unlockedDecorationIds", "unlockedAreaIds", "unlockedAchievementIds", "placedDecorations", "activeAreaId", "awardedKeys", "dailyPointsMap", "updatedAt"]
+    },
+    "UserSettings": {
+      "title": "User Settings",
+      "description": "Application preferences, theme accent, and dashboard widget visibility",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 64 },
+        "userId": { "type": "string", "maxLength": 128 },
+        "accentTheme": { "type": "string", "enum": ["meadow", "terracotta", "eucalyptus"] },
+        "weekStartsOn": { "type": "number" },
+        "notificationsEnabled": { "type": "boolean" },
+        "focusDefaults": { "type": "object" },
+        "dashboardWidgets": { "type": "object" },
+        "updatedAt": { "type": "string", "maxLength": 40 }
+      },
+      "required": ["id", "userId", "accentTheme", "weekStartsOn", "notificationsEnabled", "focusDefaults", "dashboardWidgets", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{uid}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Authenticated user's private profile document"
+    },
+    "/users/{uid}/habits/{habitId}": {
+      "schema": { "$ref": "#/entities/Habit" },
+      "description": "User's personal habits"
+    },
+    "/users/{uid}/habitRecords/{recordId}": {
+      "schema": { "$ref": "#/entities/HabitRecord" },
+      "description": "Daily habit completion history keyed by habitId_date"
+    },
+    "/users/{uid}/tasks/{taskId}": {
+      "schema": { "$ref": "#/entities/Task" },
+      "description": "User's recurring and one-time weekly tasks"
+    },
+    "/users/{uid}/taskRecords/{recordId}": {
+      "schema": { "$ref": "#/entities/TaskRecord" },
+      "description": "Historical task completion records keyed by taskId_date"
+    },
+    "/users/{uid}/goals/{goalId}": {
+      "schema": { "$ref": "#/entities/Goal" },
+      "description": "User's long-term goals"
+    },
+    "/users/{uid}/milestones/{milestoneId}": {
+      "schema": { "$ref": "#/entities/Milestone" },
+      "description": "Milestones linked to goals"
+    },
+    "/users/{uid}/resources/{resourceId}": {
+      "schema": { "$ref": "#/entities/Resource" },
+      "description": "User's curated resource bookmarks and PDF references"
+    },
+    "/users/{uid}/journalEntries/{entryId}": {
+      "schema": { "$ref": "#/entities/JournalEntry" },
+      "description": "Private personal journal entries"
+    },
+    "/users/{uid}/reminders/{reminderId}": {
+      "schema": { "$ref": "#/entities/Reminder" },
+      "description": "User's scheduled reminders"
+    },
+    "/users/{uid}/focusSessions/{sessionId}": {
+      "schema": { "$ref": "#/entities/FocusSession" },
+      "description": "Completed focus timer sessions"
+    },
+    "/users/{uid}/gardenProgress/{documentId}": {
+      "schema": { "$ref": "#/entities/GardenProgress" },
+      "description": "Virtual botanical garden progress document"
+    },
+    "/users/{uid}/settings/{documentId}": {
+      "schema": { "$ref": "#/entities/UserSettings" },
+      "description": "User application settings and dashboard customization"
+    }
+  }
+}

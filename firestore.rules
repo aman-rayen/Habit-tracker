@@ -1,0 +1,439 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Pillar 1 / Safety Net: Default-deny catch-all
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Global Primitives
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isVerifiedOwner(uid) {
+      return isOwner(uid) && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isNonEmptyString(val, maxLen) {
+      return val is string && val.size() >= 1 && val.size() <= maxLen;
+    }
+
+    function isBoundedString(val, maxLen) {
+      return val is string && val.size() <= maxLen;
+    }
+
+    function isDateKey(val) {
+      return val is string && val.size() == 10 && val.matches('^\\d{4}-\\d{2}-\\d{2}$');
+    }
+
+    function isOptionalNullableString(data, key, maxLen) {
+      return !(key in data) || data[key] == null || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    function isOptionalNumber(data, key) {
+      return !(key in data) || data[key] == null || data[key] is number;
+    }
+
+    // Validation Blueprints (Pillar 2 & Pillar 5)
+    function isValidProfile(data, uid) {
+      return data.keys().hasAll(['uid', 'displayName', 'email', 'timezone', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'email', 'bio', 'timezone', 'createdAt', 'updatedAt'])
+        && data.uid == uid
+        && isNonEmptyString(data.displayName, 100)
+        && isNonEmptyString(data.email, 256)
+        && isOptionalNullableString(data, 'bio', 500)
+        && isNonEmptyString(data.timezone, 64)
+        && isNonEmptyString(data.createdAt, 40)
+        && isNonEmptyString(data.updatedAt, 40);
+    }
+
+    function isValidHabit(data, uid, docId) {
+      return data.keys().hasAll(['id', 'userId', 'name', 'description', 'category', 'trackingType', 'targetValue', 'unit', 'scheduleType', 'scheduledDays', 'startDate', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'userId', 'name', 'description', 'category', 'trackingType', 'targetValue', 'unit', 'scheduleType', 'scheduledDays', 'customIntervalDays', 'startDate', 'status', 'goalId', 'reminderTime', 'color', 'createdAt', 'updatedAt'])
+        && data.id == docId
+        && data.userId == uid
+        && isNonEmptyString(data.name, 120)
+        && isBoundedString(data.description, 500)
+        && isNonEmptyString(data.category, 60)
+        && data.trackingType in ['boolean', 'quantity', 'duration', 'weekly_frequency']
+        && data.targetValue is number && data.targetValue >= 1 && data.targetValue <= 10000
+        && isBoundedString(data.unit, 32)
+        && data.scheduleType in ['daily', 'weekdays', 'weekly_frequency', 'custom']
+        && data.scheduledDays is list && data.scheduledDays.size() <= 7
+        && (data.scheduledDays.size() == 0 || data.scheduledDays[0] is int)
+        && isOptionalNumber(data, 'customIntervalDays')
+        && isDateKey(data.startDate)
+        && data.status in ['active', 'paused', 'archived']
+        && isOptionalNullableString(data, 'goalId', 128)
+        && isOptionalNullableString(data, 'reminderTime', 10)
+        && isOptionalNullableString(data, 'color', 20)
+        && isNonEmptyString(data.createdAt, 40)
+        && isNonEmptyString(data.updatedAt, 40);
+    }
+
+    function isValidHabitRecord(data, uid, docId) {
+      return data.keys().hasAll(['id', 'userId', 'habitId', 'date', 'completed', 'value', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'userId', 'habitId', 'date', 'completed', 'value', 'note', 'updatedAt'])
+        && data.id == docId
+        && data.userId == uid
+        && isValidId(data.habitId)
+        && isDateKey(data.date)
+        && data.completed is bool
+        && data.value is number && data.value >= 0 && data.value <= 100000
+        && isOptionalNullableString(data, 'note', 500)
+        && isNonEmptyString(data.updatedAt, 40);
+    }
+
+    function isValidTask(data, uid, docId) {
+      return data.keys().hasAll(['id', 'userId', 'title', 'description', 'category', 'priority', 'recurrenceType', 'recurrenceDays', 'dueDate', 'subtasks', 'archived', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'userId', 'title', 'description', 'category', 'priority', 'recurrenceType', 'recurrenceDays', 'dueDate', 'endDate', 'goalId', 'reminderTime', 'subtasks', 'archived', 'createdAt', 'updatedAt'])
+        && data.id == docId
+        && data.userId == uid
+        && isNonEmptyString(data.title, 160)
+        && isBoundedString(data.description, 800)
+        && isNonEmptyString(data.category, 60)
+        && data.priority in ['low', 'medium', 'high']
+        && data.recurrenceType in ['none', 'daily', 'weekdays', 'weekly']
+        && data.recurrenceDays is list && data.recurrenceDays.size() <= 7
+        && (data.recurrenceDays.size() == 0 || data.recurrenceDays[0] is int)
+        && isDateKey(data.dueDate)
+        && isOptionalNullableString(data, 'endDate', 10)
+        && isOptionalNullableString(data, 'goalId', 128)
+        && isOptionalNullableString(data, 'reminderTime', 10)
+        && data.subtasks is list && data.subtasks.size() <= 25
+        && (data.subtasks.size() == 0 || data.subtasks[0] is map)
+        && data.archived is bool
+        && isNonEmptyString(data.createdAt, 40)
+        && isNonEmptyString(data.updatedAt, 40);
+    }
+
+    function isValidTaskRecord(data, uid, docId) {
+      return data.keys().hasAll(['id', 'userId', 'taskId', 'date', 'completed', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'userId', 'taskId', 'date', 'completed', 'note', 'updatedAt'])
+        && data.id == docId
+        && data.userId == uid
+        && isValidId(data.taskId)
+        && isDateKey(data.date)
+        && data.completed is bool
+        && isOptionalNullableString(data, 'note', 500)
+        && isNonEmptyString(data.updatedAt, 40);
+    }
+
+    function isValidGoal(data, uid, docId) {
+      return data.keys().hasAll(['id', 'userId', 'title', 'description', 'category', 'targetDate', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'userId', 'title', 'description', 'category', 'targetDate', 'status', 'progressOverride', 'createdAt', 'updatedAt'])
+        && data.id == docId
+        && data.userId == uid
+        && isNonEmptyString(data.title, 160)
+        && isBoundedString(data.description, 1000)
+        && isNonEmptyString(data.category, 60)
+        && isDateKey(data.targetDate)
+        && data.status in ['active', 'completed', 'paused']
+        && isOptionalNumber(data, 'progressOverride')
+        && isNonEmptyString(data.createdAt, 40)
+        && isNonEmptyString(data.updatedAt, 40);
+    }
+
+    function isValidMilestone(data, uid, docId) {
+      return data.keys().hasAll(['id', 'userId', 'goalId', 'title', 'completed', 'order', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'userId', 'goalId', 'title', 'targetDate', 'completed', 'completedAt', 'order', 'createdAt', 'updatedAt'])
+        && data.id == docId
+        && data.userId == uid
+        && isValidId(data.goalId)
+        && isNonEmptyString(data.title, 160)
+        && isOptionalNullableString(data, 'targetDate', 10)
+        && data.completed is bool
+        && isOptionalNullableString(data, 'completedAt', 40)
+        && data.order is number && data.order >= 0 && data.order <= 1000
+        && isNonEmptyString(data.createdAt, 40)
+        && isNonEmptyString(data.updatedAt, 40);
+    }
+
+    function isValidResource(data, uid, docId) {
+      return data.keys().hasAll(['id', 'userId', 'title', 'url', 'type', 'description', 'category', 'collection', 'tags', 'isFavorite', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'userId', 'title', 'url', 'type', 'description', 'category', 'collection', 'tags', 'isFavorite', 'linkedGoalId', 'linkedHabitId', 'linkedTaskId', 'createdAt', 'updatedAt'])
+        && data.id == docId
+        && data.userId == uid
+        && isNonEmptyString(data.title, 180)
+        && isNonEmptyString(data.url, 2048)
+        && data.type in ['website', 'youtube', 'article', 'course', 'pdf_reference']
+        && isBoundedString(data.description, 800)
+        && isNonEmptyString(data.category, 60)
+        && isNonEmptyString(data.collection, 80)
+        && data.tags is list && data.tags.size() <= 15
+        && (data.tags.size() == 0 || data.tags[0] is string)
+        && data.isFavorite is bool
+        && isOptionalNullableString(data, 'linkedGoalId', 128)
+        && isOptionalNullableString(data, 'linkedHabitId', 128)
+        && isOptionalNullableString(data, 'linkedTaskId', 128)
+        && isNonEmptyString(data.createdAt, 40)
+        && isNonEmptyString(data.updatedAt, 40);
+    }
+
+    function isValidJournalEntry(data, uid, docId) {
+      return data.keys().hasAll(['id', 'userId', 'date', 'title', 'content', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'userId', 'date', 'title', 'content', 'reflectionPrompt', 'mood', 'linkedGoalId', 'linkedHabitId', 'createdAt', 'updatedAt'])
+        && data.id == docId
+        && data.userId == uid
+        && isDateKey(data.date)
+        && isNonEmptyString(data.title, 160)
+        && isBoundedString(data.content, 12000)
+        && isOptionalNullableString(data, 'reflectionPrompt', 240)
+        && (!('mood' in data) || data.mood == null || data.mood in ['calm', 'focused', 'energized', 'reflective', 'tired'])
+        && isOptionalNullableString(data, 'linkedGoalId', 128)
+        && isOptionalNullableString(data, 'linkedHabitId', 128)
+        && isNonEmptyString(data.createdAt, 40)
+        && isNonEmptyString(data.updatedAt, 40);
+    }
+
+    function isValidReminder(data, uid, docId) {
+      return data.keys().hasAll(['id', 'userId', 'title', 'message', 'time', 'recurrence', 'weekdays', 'enabled', 'notificationId', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'userId', 'title', 'message', 'time', 'date', 'recurrence', 'weekdays', 'enabled', 'snoozedUntil', 'linkedHabitId', 'linkedTaskId', 'notificationId', 'createdAt', 'updatedAt'])
+        && data.id == docId
+        && data.userId == uid
+        && isNonEmptyString(data.title, 120)
+        && isBoundedString(data.message, 300)
+        && isNonEmptyString(data.time, 10)
+        && isOptionalNullableString(data, 'date', 10)
+        && data.recurrence in ['once', 'daily', 'weekdays']
+        && data.weekdays is list && data.weekdays.size() <= 7
+        && (data.weekdays.size() == 0 || data.weekdays[0] is int)
+        && data.enabled is bool
+        && isOptionalNullableString(data, 'snoozedUntil', 40)
+        && isOptionalNullableString(data, 'linkedHabitId', 128)
+        && isOptionalNullableString(data, 'linkedTaskId', 128)
+        && data.notificationId is int && data.notificationId >= 1
+        && isNonEmptyString(data.createdAt, 40)
+        && isNonEmptyString(data.updatedAt, 40);
+    }
+
+    function isValidFocusSession(data, uid, docId) {
+      return data.keys().hasAll(['id', 'userId', 'date', 'mode', 'plannedMinutes', 'actualMinutes', 'completed', 'startedAt', 'endedAt'])
+        && data.keys().hasOnly(['id', 'userId', 'date', 'mode', 'plannedMinutes', 'actualMinutes', 'completed', 'startedAt', 'endedAt', 'linkedHabitId', 'linkedGoalId', 'note'])
+        && data.id == docId
+        && data.userId == uid
+        && isDateKey(data.date)
+        && data.mode in ['pomodoro', 'custom', 'short_break', 'long_break']
+        && data.plannedMinutes is number && data.plannedMinutes >= 1 && data.plannedMinutes <= 360
+        && data.actualMinutes is number && data.actualMinutes >= 0 && data.actualMinutes <= 360
+        && data.completed is bool
+        && isNonEmptyString(data.startedAt, 40)
+        && isNonEmptyString(data.endedAt, 40)
+        && isOptionalNullableString(data, 'linkedHabitId', 128)
+        && isOptionalNullableString(data, 'linkedGoalId', 128)
+        && isOptionalNullableString(data, 'note', 500);
+    }
+
+    function isValidGardenProgress(data, uid, docId) {
+      return data.keys().hasAll(['id', 'userId', 'totalPoints', 'unlockedPlantIds', 'unlockedDecorationIds', 'unlockedAreaIds', 'unlockedAchievementIds', 'placedDecorations', 'activeAreaId', 'awardedKeys', 'dailyPointsMap', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'userId', 'totalPoints', 'unlockedPlantIds', 'unlockedDecorationIds', 'unlockedAreaIds', 'unlockedAchievementIds', 'placedDecorations', 'activeAreaId', 'awardedKeys', 'dailyPointsMap', 'updatedAt'])
+        && data.id == docId
+        && data.userId == uid
+        && data.totalPoints is number && data.totalPoints >= 0 && data.totalPoints <= 1000000
+        && data.unlockedPlantIds is list && data.unlockedPlantIds.size() <= 50
+        && (data.unlockedPlantIds.size() == 0 || data.unlockedPlantIds[0] is string)
+        && data.unlockedDecorationIds is list && data.unlockedDecorationIds.size() <= 50
+        && (data.unlockedDecorationIds.size() == 0 || data.unlockedDecorationIds[0] is string)
+        && data.unlockedAreaIds is list && data.unlockedAreaIds.size() <= 20
+        && (data.unlockedAreaIds.size() == 0 || data.unlockedAreaIds[0] is string)
+        && data.unlockedAchievementIds is list && data.unlockedAchievementIds.size() <= 100
+        && (data.unlockedAchievementIds.size() == 0 || data.unlockedAchievementIds[0] is string)
+        && data.placedDecorations is list && data.placedDecorations.size() <= 50
+        && (data.placedDecorations.size() == 0 || data.placedDecorations[0] is string)
+        && isNonEmptyString(data.activeAreaId, 64)
+        && data.awardedKeys is list && data.awardedKeys.size() <= 500
+        && (data.awardedKeys.size() == 0 || data.awardedKeys[0] is string)
+        && data.dailyPointsMap is map && data.dailyPointsMap.keys().size() <= 100
+        && isNonEmptyString(data.updatedAt, 40);
+    }
+
+    function isValidSettings(data, uid, docId) {
+      return data.keys().hasAll(['id', 'userId', 'accentTheme', 'weekStartsOn', 'notificationsEnabled', 'focusDefaults', 'dashboardWidgets', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'userId', 'accentTheme', 'weekStartsOn', 'notificationsEnabled', 'focusDefaults', 'dashboardWidgets', 'updatedAt'])
+        && data.id == docId
+        && data.userId == uid
+        && data.accentTheme in ['meadow', 'terracotta', 'eucalyptus']
+        && data.weekStartsOn in [0, 1]
+        && data.notificationsEnabled is bool
+        && data.focusDefaults is map
+        && data.dashboardWidgets is map
+        && isNonEmptyString(data.updatedAt, 40);
+    }
+
+    // User root document (PII strictly owner-only)
+    match /users/{uid} {
+      allow get: if isOwner(uid) && isValidId(uid);
+      allow list: if false;
+      allow create: if isVerifiedOwner(uid) && isValidId(uid) && isValidProfile(incoming(), uid);
+      allow update: if isVerifiedOwner(uid) && isValidId(uid)
+        && isValidProfile(incoming(), uid)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'bio', 'timezone', 'updatedAt']);
+      allow delete: if isVerifiedOwner(uid) && isValidId(uid);
+
+      match /habits/{habitId} {
+        allow get: if isOwner(uid) && isValidId(habitId);
+        allow list: if isOwner(uid) && resource.data.userId == request.auth.uid;
+        allow create: if isVerifiedOwner(uid) && isValidId(habitId) && isValidHabit(incoming(), uid, habitId);
+        allow update: if isVerifiedOwner(uid) && isValidId(habitId)
+          && isValidHabit(incoming(), uid, habitId)
+          && incoming().userId == existing().userId
+          && incoming().createdAt == existing().createdAt
+          && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'description', 'category', 'trackingType', 'targetValue', 'unit', 'scheduleType', 'scheduledDays', 'customIntervalDays', 'startDate', 'status', 'goalId', 'reminderTime', 'color', 'updatedAt']);
+        allow delete: if isVerifiedOwner(uid) && isValidId(habitId);
+      }
+
+      match /habitRecords/{recordId} {
+        allow get: if isOwner(uid) && isValidId(recordId);
+        allow list: if isOwner(uid) && resource.data.userId == request.auth.uid;
+        allow create: if isVerifiedOwner(uid) && isValidId(recordId) && isValidHabitRecord(incoming(), uid, recordId);
+        allow update: if isVerifiedOwner(uid) && isValidId(recordId)
+          && isValidHabitRecord(incoming(), uid, recordId)
+          && incoming().userId == existing().userId
+          && incoming().habitId == existing().habitId
+          && incoming().date == existing().date
+          && incoming().diff(existing()).affectedKeys().hasOnly(['completed', 'value', 'note', 'updatedAt']);
+        allow delete: if isVerifiedOwner(uid) && isValidId(recordId);
+      }
+
+      match /tasks/{taskId} {
+        allow get: if isOwner(uid) && isValidId(taskId);
+        allow list: if isOwner(uid) && resource.data.userId == request.auth.uid;
+        allow create: if isVerifiedOwner(uid) && isValidId(taskId) && isValidTask(incoming(), uid, taskId);
+        allow update: if isVerifiedOwner(uid) && isValidId(taskId)
+          && isValidTask(incoming(), uid, taskId)
+          && incoming().userId == existing().userId
+          && incoming().createdAt == existing().createdAt
+          && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'description', 'category', 'priority', 'recurrenceType', 'recurrenceDays', 'dueDate', 'endDate', 'goalId', 'reminderTime', 'subtasks', 'archived', 'updatedAt']);
+        allow delete: if isVerifiedOwner(uid) && isValidId(taskId);
+      }
+
+      match /taskRecords/{recordId} {
+        allow get: if isOwner(uid) && isValidId(recordId);
+        allow list: if isOwner(uid) && resource.data.userId == request.auth.uid;
+        allow create: if isVerifiedOwner(uid) && isValidId(recordId) && isValidTaskRecord(incoming(), uid, recordId);
+        allow update: if isVerifiedOwner(uid) && isValidId(recordId)
+          && isValidTaskRecord(incoming(), uid, recordId)
+          && incoming().userId == existing().userId
+          && incoming().taskId == existing().taskId
+          && incoming().date == existing().date
+          && incoming().diff(existing()).affectedKeys().hasOnly(['completed', 'note', 'updatedAt']);
+        allow delete: if isVerifiedOwner(uid) && isValidId(recordId);
+      }
+
+      match /goals/{goalId} {
+        allow get: if isOwner(uid) && isValidId(goalId);
+        allow list: if isOwner(uid) && resource.data.userId == request.auth.uid;
+        allow create: if isVerifiedOwner(uid) && isValidId(goalId) && isValidGoal(incoming(), uid, goalId);
+        allow update: if isVerifiedOwner(uid) && isValidId(goalId)
+          && isValidGoal(incoming(), uid, goalId)
+          && incoming().userId == existing().userId
+          && incoming().createdAt == existing().createdAt
+          && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'description', 'category', 'targetDate', 'status', 'progressOverride', 'updatedAt']);
+        allow delete: if isVerifiedOwner(uid) && isValidId(goalId);
+      }
+
+      match /milestones/{milestoneId} {
+        allow get: if isOwner(uid) && isValidId(milestoneId);
+        allow list: if isOwner(uid) && resource.data.userId == request.auth.uid;
+        allow create: if isVerifiedOwner(uid) && isValidId(milestoneId) && isValidMilestone(incoming(), uid, milestoneId);
+        allow update: if isVerifiedOwner(uid) && isValidId(milestoneId)
+          && isValidMilestone(incoming(), uid, milestoneId)
+          && incoming().userId == existing().userId
+          && incoming().goalId == existing().goalId
+          && incoming().createdAt == existing().createdAt
+          && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'targetDate', 'completed', 'completedAt', 'order', 'updatedAt']);
+        allow delete: if isVerifiedOwner(uid) && isValidId(milestoneId);
+      }
+
+      match /resources/{resourceId} {
+        allow get: if isOwner(uid) && isValidId(resourceId);
+        allow list: if isOwner(uid) && resource.data.userId == request.auth.uid;
+        allow create: if isVerifiedOwner(uid) && isValidId(resourceId) && isValidResource(incoming(), uid, resourceId);
+        allow update: if isVerifiedOwner(uid) && isValidId(resourceId)
+          && isValidResource(incoming(), uid, resourceId)
+          && incoming().userId == existing().userId
+          && incoming().createdAt == existing().createdAt
+          && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'url', 'type', 'description', 'category', 'collection', 'tags', 'isFavorite', 'linkedGoalId', 'linkedHabitId', 'linkedTaskId', 'updatedAt']);
+        allow delete: if isVerifiedOwner(uid) && isValidId(resourceId);
+      }
+
+      match /journalEntries/{entryId} {
+        allow get: if isOwner(uid) && isValidId(entryId);
+        allow list: if isOwner(uid) && resource.data.userId == request.auth.uid;
+        allow create: if isVerifiedOwner(uid) && isValidId(entryId) && isValidJournalEntry(incoming(), uid, entryId);
+        allow update: if isVerifiedOwner(uid) && isValidId(entryId)
+          && isValidJournalEntry(incoming(), uid, entryId)
+          && incoming().userId == existing().userId
+          && incoming().createdAt == existing().createdAt
+          && incoming().diff(existing()).affectedKeys().hasOnly(['date', 'title', 'content', 'reflectionPrompt', 'mood', 'linkedGoalId', 'linkedHabitId', 'updatedAt']);
+        allow delete: if isVerifiedOwner(uid) && isValidId(entryId);
+      }
+
+      match /reminders/{reminderId} {
+        allow get: if isOwner(uid) && isValidId(reminderId);
+        allow list: if isOwner(uid) && resource.data.userId == request.auth.uid;
+        allow create: if isVerifiedOwner(uid) && isValidId(reminderId) && isValidReminder(incoming(), uid, reminderId);
+        allow update: if isVerifiedOwner(uid) && isValidId(reminderId)
+          && isValidReminder(incoming(), uid, reminderId)
+          && incoming().userId == existing().userId
+          && incoming().createdAt == existing().createdAt
+          && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'message', 'time', 'date', 'recurrence', 'weekdays', 'enabled', 'snoozedUntil', 'linkedHabitId', 'linkedTaskId', 'notificationId', 'updatedAt']);
+        allow delete: if isVerifiedOwner(uid) && isValidId(reminderId);
+      }
+
+      match /focusSessions/{sessionId} {
+        allow get: if isOwner(uid) && isValidId(sessionId);
+        allow list: if isOwner(uid) && resource.data.userId == request.auth.uid;
+        allow create: if isVerifiedOwner(uid) && isValidId(sessionId) && isValidFocusSession(incoming(), uid, sessionId);
+        allow update: if isVerifiedOwner(uid) && isValidId(sessionId)
+          && isValidFocusSession(incoming(), uid, sessionId)
+          && incoming().userId == existing().userId
+          && incoming().diff(existing()).affectedKeys().hasOnly(['note', 'linkedHabitId', 'linkedGoalId']);
+        allow delete: if isVerifiedOwner(uid) && isValidId(sessionId);
+      }
+
+      match /gardenProgress/{documentId} {
+        allow get: if isOwner(uid) && isValidId(documentId);
+        allow list: if isOwner(uid) && resource.data.userId == request.auth.uid;
+        allow create: if isVerifiedOwner(uid) && isValidId(documentId) && isValidGardenProgress(incoming(), uid, documentId);
+        allow update: if isVerifiedOwner(uid) && isValidId(documentId)
+          && isValidGardenProgress(incoming(), uid, documentId)
+          && incoming().userId == existing().userId
+          && incoming().totalPoints >= existing().totalPoints
+          && incoming().diff(existing()).affectedKeys().hasOnly(['totalPoints', 'unlockedPlantIds', 'unlockedDecorationIds', 'unlockedAreaIds', 'unlockedAchievementIds', 'placedDecorations', 'activeAreaId', 'awardedKeys', 'dailyPointsMap', 'updatedAt']);
+        allow delete: if isVerifiedOwner(uid) && isValidId(documentId);
+      }
+
+      match /settings/{documentId} {
+        allow get: if isOwner(uid) && isValidId(documentId);
+        allow list: if isOwner(uid) && resource.data.userId == request.auth.uid;
+        allow create: if isVerifiedOwner(uid) && isValidId(documentId) && isValidSettings(incoming(), uid, documentId);
+        allow update: if isVerifiedOwner(uid) && isValidId(documentId)
+          && isValidSettings(incoming(), uid, documentId)
+          && incoming().userId == existing().userId
+          && incoming().diff(existing()).affectedKeys().hasOnly(['accentTheme', 'weekStartsOn', 'notificationsEnabled', 'focusDefaults', 'dashboardWidgets', 'updatedAt']);
+        allow delete: if isVerifiedOwner(uid) && isValidId(documentId);
+      }
+    }
+  }
+}
